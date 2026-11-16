@@ -558,7 +558,7 @@
     </div>
     <div id="tok-body" class="panel-body">
       <div id="tok-unavailable" style="color:var(--muted);font-size:12px">
-        Ollama /metrics not yet available in this build. Waiting for Ollama 0.5+ — <code>OLLAMA_METRICS=1</code> is already configured and will activate automatically on upgrade.
+        Ollama /metrics is not available: this Ollama build has no Prometheus endpoint (0.20.7 returns 404). TOPSIDE re-checks every few minutes and fills this panel automatically if a future Ollama serves it.
       </div>
       <div id="tok-data" style="display:none">
         <div class="chart-wrap"><canvas id="tok-chart"></canvas></div>

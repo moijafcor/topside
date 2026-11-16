@@ -42,32 +42,61 @@ def _parse_metrics(raw: bytes) -> dict[str, dict[str, float]]:
     return result
 
 
+_UNAVAILABLE = {
+    "metrics_available":       False,
+    "prompt_tokens_per_s":     0.0,
+    "completion_tokens_per_s": 0.0,
+    "total_tokens_per_s":      0.0,
+    "prompt_tokens_total":     0,
+    "completion_tokens_total": 0,
+    "requests_total":          0,
+    "models":                  [],
+}
+
+
 class OllamaTokens(BaseCollector):
     name     = "ollama_tokens"
     interval = 5
 
     def __init__(self, config: dict) -> None:
         self._config  = config
-        base          = config.get("ollama", {}).get("base_url", "http://localhost:11434")
+        ollama_cfg    = config.get("ollama", {})
+        base          = ollama_cfg.get("base_url", "http://localhost:11434")
         self._url     = base.rstrip("/") + "/metrics"
         self._prev:    dict[str, dict[str, float]] = {}
         self._prev_ts: float = 0.0
+        # While /metrics is unavailable (e.g. 404 on Ollama 0.20.7, which has
+        # no Prometheus endpoint), re-probe only this often instead of on
+        # every 5 s tick, so the Ollama journal isn't flooded with 404s.
+        self._retry_s: float = float(
+            ollama_cfg.get("tokens", {}).get("unavailable_retry_s", 300)
+        )
+        self._available:  bool | None = None   # None = not probed yet
+        self._next_probe: float = 0.0
 
     async def collect(self) -> dict:
+        now = time.monotonic()
+        if self._available is False and now < self._next_probe:
+            return dict(_UNAVAILABLE)
+
         loop = asyncio.get_event_loop()
         raw  = await loop.run_in_executor(None, _fetch_metrics, self._url)
 
         if raw is None:
-            return {
-                "metrics_available":       False,
-                "prompt_tokens_per_s":     0.0,
-                "completion_tokens_per_s": 0.0,
-                "total_tokens_per_s":      0.0,
-                "prompt_tokens_total":     0,
-                "completion_tokens_total": 0,
-                "requests_total":          0,
-                "models":                  [],
-            }
+            if self._available is not False:
+                log.info(
+                    "ollama_tokens: %s unavailable; re-probing every %ss",
+                    self._url, int(self._retry_s),
+                )
+            self._available  = False
+            self._next_probe = time.monotonic() + self._retry_s
+            # Don't compute a rate across the gap once metrics come back.
+            self._prev, self._prev_ts = {}, 0.0
+            return dict(_UNAVAILABLE)
+
+        if self._available is False:
+            log.info("ollama_tokens: %s is now available", self._url)
+        self._available = True
 
         now     = time.monotonic()
         current = _parse_metrics(raw)

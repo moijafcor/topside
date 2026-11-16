@@ -46,7 +46,7 @@ No cloud. No agents. No npm. Runs anywhere Python 3.12 runs.
 | `gpu_monitor` | GPU utilization %, VRAM used / total / %, temperature °C, power draw W — via pynvml, no nvidia-smi subprocess | 2 s |
 | `ups_monitor` | Load %, real power W, input voltage, battery charge %, runtime estimate, on-battery / low-battery flags, power-climbing trend — via apcupsd NIS (TCP 3551, stdlib sockets), graceful degraded mode when unavailable | 2 s |
 | `ollama_monitor` | Loaded models with VRAM footprint, parameters, quantization, context length, and keepalive / unload timer — via Ollama REST API, no subprocess | 5 s |
-| `ollama_tokens` | Token throughput: `completion_tokens_per_s`, `prompt_tokens_per_s`, cumulative totals, and per-model breakdown — via Ollama's Prometheus `/metrics` endpoint (requires Ollama 0.5+, `OLLAMA_METRICS=1`); degrades gracefully when unavailable | 5 s |
+| `ollama_tokens` | Token throughput: `completion_tokens_per_s`, `prompt_tokens_per_s`, cumulative totals, and per-model breakdown — via a Prometheus `/metrics` endpoint on Ollama, if one is served (Ollama 0.20.7 has none: 404); while unavailable it re-probes every `ollama.tokens.unavailable_retry_s` (300 s) instead of every tick | 5 s |
 | `disk_monitor` | Local and network volume usage (ext4, xfs, btrfs, CIFS, NFS, …) with per-volume bar and root % threshold; NVMe / SATA block I/O read + write MB/s and IOPS via `/proc/diskstats` | 5 s |
 | `network_monitor` | Per-interface RX / TX MB/s, packet rate, and cumulative error counts via `/proc/net/dev`; loopback and virtual interfaces filtered | 2 s |
 | `headroom` | Composite **GO / EASE_IN / HOLD** state with primary reason, full override list, and per-resource headroom projections | 2 s |
@@ -310,7 +310,7 @@ topside/
 │   ├── gpu_monitor.py
 │   ├── ups_monitor.py
 │   ├── ollama_monitor.py     # Ollama REST API — loaded models, VRAM, keepalive state
-│   ├── ollama_tokens.py      # Ollama /metrics — token throughput (requires Ollama 0.5+)
+│   ├── ollama_tokens.py      # Ollama /metrics — token throughput (if served; backs off on 404)
 │   ├── disk_monitor.py       # Volume usage + block I/O rates via /proc/diskstats
 │   ├── network_monitor.py    # Per-interface RX/TX rates via /proc/net/dev
 │   └── headroom.py           # Meta-plugin: reads plugin cache, emits composite state
@@ -412,6 +412,7 @@ ollama:
   base_url: "http://localhost:11434"
   tokens:
     warn_completion_per_s: 80   # alert when throughput exceeds this (GPU saturation signal)
+    unavailable_retry_s: 300    # while /metrics is unavailable, re-probe this often
 
 plugins:
   ram_monitor:     true
@@ -419,7 +420,7 @@ plugins:
   gpu_monitor:     true      # requires NVIDIA GPU with nvidia-ml-py
   ups_monitor:     true      # requires apcupsd on nis_host
   ollama_monitor:  true      # requires Ollama running on base_url
-  ollama_tokens:   true      # requires Ollama 0.5+ with OLLAMA_METRICS=1
+  ollama_tokens:   true      # needs an Ollama that serves /metrics (0.20.7 does not)
   disk_monitor:    true
   network_monitor: true
   headroom:        true
@@ -433,7 +434,7 @@ plugins:
 - Ubuntu 24.04 (tested on ARMOURY: Ryzen 7 7800X3D, RTX 5070 Ti, 32 GB DDR5)
 - `apcupsd` on the host with the UPS physically attached; `ups_monitor` connects to its NIS (TCP 3551) — configure `ups.nis_host` in `config.yaml` if the UPS is on a remote machine
 - GPU monitoring requires an NVIDIA card; `ups_monitor` degrades gracefully if apcupsd NIS is unreachable; `ollama_monitor` degrades gracefully if Ollama is not running
-- `ollama_tokens` requires Ollama 0.5+ with `OLLAMA_METRICS=1` set in the service environment; on Linux via systemd, add a drop-in: `Environment=OLLAMA_METRICS=1` under `[Service]` in `/etc/systemd/system/ollama.service.d/metrics.conf`, then `systemctl daemon-reload && systemctl restart ollama`
+- `ollama_tokens` needs an Ollama build that serves a Prometheus `/metrics` endpoint. Ollama 0.20.7 does not (it returns 404, and `OLLAMA_METRICS=1` has no effect there). The plugin then reports `metrics_available: false` and re-probes only every `ollama.tokens.unavailable_retry_s` seconds (default 300), so it doesn't flood Ollama's journal with 404s; it switches back to 5 s polling by itself if the endpoint ever appears.
 - **systemd user services** (installer default) are Linux-specific; `SIGHUP` reload is skipped on platforms where the event loop cannot register signal handlers (for example Windows)
 
 ---
@@ -493,6 +494,7 @@ The installer:
 | `ups.nis_host` | `"localhost"` | Host running apcupsd; change if UPS is on another machine |
 | `ollama.base_url` | `"http://localhost:11434"` | Ollama endpoint if not on localhost |
 | `ollama.tokens.warn_completion_per_s` | `80` | Threshold above which `ollama_tokens` fires a warn alert |
+| `ollama.tokens.unavailable_retry_s` | `300` | While Ollama's `/metrics` is unavailable, how often `ollama_tokens` re-probes it |
 | `plugins.*` | all `true` | Disable collectors you don't have hardware for |
 
 ---
@@ -566,7 +568,7 @@ uvicorn core.server:app --host 127.0.0.1 --port 7700
 | `gpu_monitor` errors or import failures | Disable `plugins.gpu_monitor` in `config.yaml` on machines without an NVIDIA GPU, or ensure the proprietary driver stack matches `nvidia-ml-py`. |
 | `ups_monitor` shows `ups_available: false` | Confirm `apcupsd` is running and NIS is listening on `ups.nis_host`:`ups.nis_port` (default `localhost:3551`). |
 | `ollama_monitor` empty or `available: false` | Start Ollama or set `ollama.base_url` to the correct host. |
-| `ollama_tokens` always empty or unavailable | Requires Ollama 0.5+ with `OLLAMA_METRICS=1`; see Requirements. |
+| `ollama_tokens` always empty or unavailable | Your Ollama doesn't serve `/metrics` (0.20.7 returns 404); see Requirements. Expected, harmless. |
 | Port already in use | Pass `--port` to `install.py` or change the uvicorn `--port`. |
 | `/reload` does nothing obvious | Check server logs; disabled plugins disappear from the `plugins` list in the JSON response. |
 | Config changes ignored | Ensure you edited the **`config.yaml` next to the running install** (prefix for systemd, repo root for dev), then `/reload` or restart. |
