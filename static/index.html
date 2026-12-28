@@ -585,6 +585,22 @@
     </div>
   </div>
 
+  <!-- ④c Strata — live view of the model -->
+  <div class="panel" id="strata-panel" style="display:none">
+    <div class="panel-title">Strata</div>
+    <div id="strata-state" style="color:var(--muted)">—</div>
+    <div id="strata-data" style="display:none;margin-top:6px;font-size:12px;color:var(--muted)">
+      <div style="color:var(--text);font-weight:600" id="strata-model"></div>
+      <div id="strata-prompt-row" style="display:none">
+        prompt <span id="strata-prompt"></span>
+        <div class="bar-wrap"><div class="bar-fill" id="strata-prompt-bar" style="width:0%"></div></div>
+      </div>
+      <div><span id="strata-rate" style="color:var(--text);font-weight:600">—</span> tok/s<span id="strata-rate-note"></span></div>
+      <div>VRAM hit rate <span id="strata-hit" style="color:var(--text);font-weight:600">—</span> · experts in VRAM <span id="strata-experts">—</span></div>
+      <div><span id="strata-reqs">0</span> requests · <span id="strata-queued">0</span> queued</div>
+    </div>
+  </div>
+
   <!-- ④ Headroom -->
   <div class="panel">
     <div class="panel-title">Headroom</div>
@@ -981,6 +997,33 @@ const handlers = {
         <div style="margin-top:4px;font-size:11px">${expires}</div>`;
       container.appendChild(card);
     }
+  },
+
+  strata_monitor(d) {
+    const words = {
+      not_running: 'not running', unauthorized: 'API key refused', error: 'no usable answer',
+      unloaded: 'running, model unloaded', idle: 'idle', reading: 'reading the prompt', generating: 'writing',
+    };
+    const up = !['not_running', 'unauthorized', 'error'].includes(d.state);
+    el('strata-panel').style.display = '';
+    el('strata-state').textContent   = words[d.state] ?? d.state;
+    el('strata-data').style.display  = up ? '' : 'none';
+    if (!up) return;
+
+    el('strata-model').textContent = d.model ?? '';
+    const reading = d.state === 'reading' && d.prompt_total > 0;
+    el('strata-prompt-row').style.display = reading ? '' : 'none';
+    if (reading) {
+      el('strata-prompt').textContent = `${d.prompt_read ?? 0} / ${d.prompt_total} tokens`;
+      setBar(el('strata-prompt-bar'), 100 * (d.prompt_read ?? 0) / d.prompt_total, 101, 101);
+    }
+    const live = d.state === 'generating' ? d.tokens_per_s : reading ? d.prompt_tokens_per_s : null;
+    el('strata-rate').textContent      = live ?? d.last_tokens_per_s ?? '—';
+    el('strata-rate-note').textContent = live == null ? ' (last answer)' : reading ? ' reading' : ' writing';
+    el('strata-hit').textContent       = d.vram_hit_pct == null ? '—' : d.vram_hit_pct + '%';
+    el('strata-experts').textContent   = d.experts_total ? `${d.experts_in_vram ?? '—'} / ${d.experts_total}` : '—';
+    el('strata-reqs').textContent      = d.requests_total ?? 0;
+    el('strata-queued').textContent    = d.queued ?? 0;
   },
 
   headroom(d) {
