@@ -585,9 +585,9 @@
     </div>
   </div>
 
-  <!-- ④c Strata — live view of the model -->
+  <!-- ④c Strata, or the engine llama-swap has loaded -->
   <div class="panel" id="strata-panel" style="display:none">
-    <div class="panel-title">Strata</div>
+    <div class="panel-title">LLM engine</div>
     <div id="strata-state" style="color:var(--muted)">—</div>
     <div id="strata-data" style="display:none;margin-top:6px;font-size:12px;color:var(--muted)">
       <div style="color:var(--text);font-weight:600" id="strata-model"></div>
@@ -1002,11 +1002,12 @@ const handlers = {
   strata_monitor(d) {
     const words = {
       not_running: 'not running', unauthorized: 'API key refused', error: 'no usable answer',
+      no_model: 'no model loaded', starting: 'loading', ready: 'loaded', stopping: 'unloading',
       unloaded: 'running, model unloaded', idle: 'idle', reading: 'reading the prompt', generating: 'writing',
     };
-    const up = !['not_running', 'unauthorized', 'error'].includes(d.state);
+    const up = ['idle', 'reading', 'generating', 'unloaded'].includes(d.state);   // has figures
     el('strata-panel').style.display = '';
-    el('strata-state').textContent   = words[d.state] ?? d.state;
+    el('strata-state').textContent   = (up || !d.model ? '' : d.model + ': ') + (words[d.state] ?? d.state);
     el('strata-data').style.display  = up ? '' : 'none';
     if (!up) return;
 

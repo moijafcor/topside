@@ -47,7 +47,7 @@ No cloud. No agents. No npm. Runs anywhere Python 3.12 runs.
 | `ups_monitor` | Load %, real power W, input voltage, battery charge %, runtime estimate, on-battery / low-battery flags, power-climbing trend — via apcupsd NIS (TCP 3551, stdlib sockets), graceful degraded mode when unavailable | 2 s |
 | `ollama_monitor` | Loaded models with VRAM footprint, parameters, quantization, context length, and keepalive / unload timer — via Ollama REST API, no subprocess | 5 s |
 | `ollama_tokens` | Token throughput: `completion_tokens_per_s`, `prompt_tokens_per_s`, cumulative totals, and per-model breakdown — via a Prometheus `/metrics` endpoint on Ollama, if one is served (Ollama 0.20.7 has none: 404); while unavailable it re-probes every `ollama.tokens.unavailable_retry_s` (300 s) instead of every tick | 5 s |
-| `strata_monitor` | Strata inference engine: state, writing and prompt speed, prompt progress, VRAM hit rate of the last answer, experts in VRAM — via its `/metrics`. "Not running" is a normal state | 2 s |
+| `strata_monitor` | Strata inference engine: state, writing and prompt speed, prompt progress, VRAM hit rate of the last answer, experts in VRAM — via its `/metrics`. "Not running" is a normal state. With `strata.llama_swap_url`: also which engine llama-swap has loaded, without ever loading one or keeping it loaded | 2 s |
 | `disk_monitor` | Local and network volume usage (ext4, xfs, btrfs, CIFS, NFS, …) with per-volume bar and root % threshold; NVMe / SATA block I/O read + write MB/s and IOPS via `/proc/diskstats` | 5 s |
 | `network_monitor` | Per-interface RX / TX MB/s, packet rate, and cumulative error counts via `/proc/net/dev`; loopback and virtual interfaces filtered | 2 s |
 | `headroom` | Composite **GO / EASE_IN / HOLD** state with primary reason, full override list, and per-resource headroom projections | 2 s |
@@ -419,6 +419,8 @@ ollama:
 strata:
   base_url: "http://127.0.0.1:8080"
   key_file: ""                  # env file holding STRATA_API_KEY=..., if the server needs a key
+  # llama_swap_url: "http://127.0.0.1:9292"   # if llama-swap runs the engines; replaces base_url
+  # key_name: LLAMA_SWAP_API_KEY              # and its key's name in key_file
 
 plugins:
   ram_monitor:     true
