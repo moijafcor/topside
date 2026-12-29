@@ -47,6 +47,10 @@ ollama:
     warn_completion_per_s: 80   # alert when throughput exceeds this (GPU saturation signal)
     unavailable_retry_s: 300    # while /metrics is unavailable, re-probe this often
 
+strata:
+  base_url: "http://127.0.0.1:8080"
+  key_file: ""                  # env file holding STRATA_API_KEY=..., if the server needs a key
+
 plugins:
   ram_monitor: true
   cpu_monitor: true
@@ -54,6 +58,7 @@ plugins:
   ups_monitor: true         # requires apcupsd on nis_host
   ollama_monitor: true      # requires Ollama running on base_url
   ollama_tokens: true       # needs Ollama /metrics (0.20.7 has none; backs off)
+  strata_monitor: false     # requires a Strata server on strata.base_url
   disk_monitor: true
   network_monitor: true
   headroom: true

@@ -47,6 +47,7 @@ No cloud. No agents. No npm. Runs anywhere Python 3.12 runs.
 | `ups_monitor` | Load %, real power W, input voltage, battery charge %, runtime estimate, on-battery / low-battery flags, power-climbing trend — via apcupsd NIS (TCP 3551, stdlib sockets), graceful degraded mode when unavailable | 2 s |
 | `ollama_monitor` | Loaded models with VRAM footprint, parameters, quantization, context length, and keepalive / unload timer — via Ollama REST API, no subprocess | 5 s |
 | `ollama_tokens` | Token throughput: `completion_tokens_per_s`, `prompt_tokens_per_s`, cumulative totals, and per-model breakdown — via a Prometheus `/metrics` endpoint on Ollama, if one is served (Ollama 0.20.7 has none: 404); while unavailable it re-probes every `ollama.tokens.unavailable_retry_s` (300 s) instead of every tick | 5 s |
+| `strata_monitor` | Strata inference engine: state, writing and prompt speed, prompt progress, VRAM hit rate of the last answer, experts in VRAM — via its `/metrics`. "Not running" is a normal state | 2 s |
 | `disk_monitor` | Local and network volume usage (ext4, xfs, btrfs, CIFS, NFS, …) with per-volume bar and root % threshold; NVMe / SATA block I/O read + write MB/s and IOPS via `/proc/diskstats` | 5 s |
 | `network_monitor` | Per-interface RX / TX MB/s, packet rate, and cumulative error counts via `/proc/net/dev`; loopback and virtual interfaces filtered | 2 s |
 | `headroom` | Composite **GO / EASE_IN / HOLD** state with primary reason, full override list, and per-resource headroom projections | 2 s |
@@ -309,6 +310,7 @@ topside/
 │   ├── cpu_monitor.py
 │   ├── gpu_monitor.py
 │   ├── ups_monitor.py
+│   ├── strata_monitor.py     # Strata /metrics — live state, speed, expert placement
 │   ├── ollama_monitor.py     # Ollama REST API — loaded models, VRAM, keepalive state
 │   ├── ollama_tokens.py      # Ollama /metrics — token throughput (if served; backs off on 404)
 │   ├── disk_monitor.py       # Volume usage + block I/O rates via /proc/diskstats
@@ -414,6 +416,10 @@ ollama:
     warn_completion_per_s: 80   # alert when throughput exceeds this (GPU saturation signal)
     unavailable_retry_s: 300    # while /metrics is unavailable, re-probe this often
 
+strata:
+  base_url: "http://127.0.0.1:8080"
+  key_file: ""                  # env file holding STRATA_API_KEY=..., if the server needs a key
+
 plugins:
   ram_monitor:     true
   cpu_monitor:     true
@@ -421,6 +427,7 @@ plugins:
   ups_monitor:     true      # requires apcupsd on nis_host
   ollama_monitor:  true      # requires Ollama running on base_url
   ollama_tokens:   true      # needs an Ollama that serves /metrics (0.20.7 does not)
+  strata_monitor:  false     # requires a Strata server on strata.base_url
   disk_monitor:    true
   network_monitor: true
   headroom:        true
