@@ -50,6 +50,8 @@ ollama:
 strata:
   base_url: "http://127.0.0.1:8080"
   key_file: ""                  # env file holding STRATA_API_KEY=..., if the server needs a key
+  # llama_swap_url: "http://127.0.0.1:9292"   # if llama-swap runs the engines; replaces base_url
+  # key_name: LLAMA_SWAP_API_KEY              # and its key's name in key_file
 
 plugins:
   ram_monitor: true
